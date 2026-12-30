@@ -92,7 +92,8 @@
             ++ sharedDeps;
 
           buildEnvVars = {
-            LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+            # bindgen 0.65.1 in scrap 0.5.0 emits opaque structs on clang 22+ (#300, #175)
+            LIBCLANG_PATH = "${pkgs.llvmPackages_21.libclang.lib}/lib";
           };
 
           # Allow a few more files to be included in the build workspace
@@ -120,7 +121,7 @@
           nativeBuildInputs = with pkgs; [
             pkg-config
             cmake
-            clang
+            llvmPackages_21.clang
           ];
 
           # Forgo using VCPKG hacks on local builds because pain
