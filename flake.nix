@@ -175,10 +175,16 @@
               meta.mainProgram = pname;
               inherit cargoArtifacts;
 
+              buildInputs = buildInputs ++ [ pkgs.pipewire ];
+              nativeBuildInputs = nativeBuildInputs ++ [ pkgs.makeWrapper ];
+
               doCheck = false;
 
               postFixup = ''
                 patchelf --add-rpath "${lib.makeLibraryPath runtimeDeps}" "$out/bin/${pname}"
+                # Wayland capture loads pipewiresrc through GStreamer's plugin registry.
+                wrapProgram "$out/bin/${pname}" \
+                  --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "$GST_PLUGIN_SYSTEM_PATH_1_0"
               '';
             }
           );
@@ -210,6 +216,7 @@
 
               buildInputs = [
                 rust
+                pkgs.pipewire
                 run-legion-kb-rgb
               ]
               ++ deps;
