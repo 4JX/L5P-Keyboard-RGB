@@ -45,10 +45,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set cache keys
+      - name: Prepare build caches
         id: build
         shell: bash
         run: |
+          # run-vcpkg requires binaryCachePath to exist even on a cache miss.
+          mkdir -p "$RUNNER_TEMP/vcpkg-cache"
           native="$ImageOS-$VCPKG_DEFAULT_TRIPLET-$VCPKG_COMMIT"
           echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "cargo=$native-$PROFILE-$(rustc -V)" >> "$GITHUB_OUTPUT"
