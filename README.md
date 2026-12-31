@@ -3,7 +3,7 @@
 # Legion RGB Control <!-- omit in toc -->
 
 [![Latest Version](https://img.shields.io/github/v/tag/4JX/L5P-Keyboard-RGB?style=for-the-badge&label=Download+Latest)](https://github.com/4JX/L5P-Keyboard-RGB/releases)
-![Build Status](https://img.shields.io/github/actions/workflow/status/4JX/L5P-Keyboard-RGB/release-rust.yml?style=for-the-badge)
+![Build Status](https://img.shields.io/github/actions/workflow/status/4JX/L5P-Keyboard-RGB/release-rust.yml?branch=main&style=for-the-badge)
 [![Support Server](https://img.shields.io/discord/819491422327406592?style=for-the-badge)](https://discord.gg/rQEQzsyPe8)
 
 <div align="center">
@@ -40,7 +40,7 @@
 
 Builds will be periodically uploaded to the [releases tab](https://github.com/4JX/L5P-Keyboard-RGB/releases).
 
-You may also download pre-compiled versions from [here](https://github.com/4JX/L5P-Keyboard-RGB/actions/workflows/release-rust.yml) (requires github account) by clicking the latest entry with a ✅ and going under the "artifacts" section.
+With a GitHub account, you may also download precompiled binaries from [here](https://github.com/4JX/L5P-Keyboard-RGB/actions/workflows/release-rust.yml?query=branch%3Amain+event%3Apush+is%3Asuccess). Open the most recent run and look under **Artifacts**.
 
 ## Available effects
 

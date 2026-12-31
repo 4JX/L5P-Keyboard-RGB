@@ -1,91 +1,108 @@
-name: Compile releases
+name: Compile
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  VCPKG_COMMIT: 9e593bb18ea69cc5095e012465dcd675a822ed0d
+  # Use release builds for main and pull requests targeting main.
+  PROFILE: ${{ (github.base_ref || github.ref_name) == 'main' && 'release' || 'debug' }}
 
 jobs:
-  publish:
-    name: Publish for ${{ matrix.os }}
+  compile:
+    name: Compile for ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - name: linux
-            os: ubuntu-latest
-            artifact_name: target/release/legion-kb-rgb
-            asset_name: legion-kb-rgb-linux
+          - os: ubuntu-latest
             triplet: x64-linux
-            vcpkgCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d'
-          - name: windows
-            os: windows-latest
-            artifact_name: target/release/legion-kb-rgb.exe
-            asset_name: legion-kb-rgb-windows
+            artifact: legion-kb-rgb-linux
+            binary: legion-kb-rgb
+          - os: windows-latest
             triplet: x64-windows-static
-            vcpkgCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d'
+            artifact: legion-kb-rgb-windows
+            binary: legion-kb-rgb.exe
 
     env:
       VCPKG_DEFAULT_TRIPLET: ${{ matrix.triplet }}
       VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg/installed
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Set up cargo cache
-        uses: actions/cache@v4
-        continue-on-error: false
+      - name: Set cache keys
+        id: build
+        shell: bash
+        run: |
+          native="$ImageOS-$VCPKG_DEFAULT_TRIPLET-$VCPKG_COMMIT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "cargo=$native-$PROFILE-$(rustc -V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo dependencies and build outputs
+        uses: actions/cache@v6
         with:
           path: |
-            ~/.cargo/bin/
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+            target/${{ env.PROFILE }}/
+          key: cargo-${{ steps.build.outputs.cargo }}-${{ hashFiles('Cargo.lock', 'vcpkg.json') }}
+          restore-keys: cargo-${{ steps.build.outputs.cargo }}-
 
-      - name: Download dependencies
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
         run: |
-          if [ "$RUNNER_OS" == "Linux" ]; then
-           sudo apt-get update -y
-           sudo apt install -y libunwind-dev
-           sudo apt-get install -y libx11-dev nasm libdbus-1-dev libudev-dev libxcb-randr0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libxi-dev libxtst-dev libusb-1.0-0-dev libpango1.0-dev libgtk-3-dev libxdo-dev libappindicator3-dev
-          elif [ "$RUNNER_OS" == "macOS" ]; then
-           brew install nasm
-          elif [ "$RUNNER_OS" == "Windows" ]; then
-           echo "Nothing to do."
-          fi
-        shell: bash
+          sudo apt-get update
+          sudo apt-get install -y \
+            libappindicator3-dev libdbus-1-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgtk-3-dev libpango1.0-dev \
+            libudev-dev libunwind-dev libusb-1.0-0-dev libx11-dev \
+            libxcb-randr0-dev libxdo-dev libxi-dev libxtst-dev nasm
 
-      - name: Set up VCPKG deps
+      # The pinned vcpkg no longer supports run-vcpkg's default x-gha backend.
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ steps.build.outputs.native }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Install vcpkg dependencies
         uses: lukka/run-vcpkg@v11
-        id: runvcpkg
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-cache,readwrite
         with:
-          vcpkgGitCommitId: '${{ matrix.vcpkgCommitId }}'
-          # Run vcpkg with the command specified by the `runVcpkgFormatString` input.
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT }}
           runVcpkgInstall: true
-          vcpkgJsonGlob: '**/vcpkg.json'
-          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: vcpkg.json
+          binaryCachePath: ${{ runner.temp }}/vcpkg-cache
 
-      # - name: Prints output of run-vcpkg's action.
-      #   run: echo "root='${{ steps.runvcpkg.outputs.RUNVCPKG_VCPKG_ROOT_OUT }}', triplet='${{ steps.runvcpkg.outputs.RUNVCPKG_VCPKG_DEFAULT_TRIPLET_OUT }}' "
-
-      # - name: Set VCPKG_ROOT
-      #   run: echo "VCPKG_ROOT=$(echo $VCPKG_INSTALLATION_ROOT)" >> $GITHUB_ENV
-      #   shell: bash
-
-      - name: Build
+      - name: Build ${{ env.PROFILE }}
         shell: bash
-        run: cargo build --release --verbose
+        run: |
+          # webm-sys 1.0.4's bundled mkvparser.cc uses fixed-width integers without including <cstdint>.
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-include cstdint"
+          fi
+          cargo build --locked ${{ env.PROFILE == 'release' && '--release' || '' }}
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - name: Upload binary
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.asset_name }}
-          path: ${{ matrix.artifact_name }}
+          name: ${{ matrix.artifact }}
+          path: target/${{ env.PROFILE }}/${{ matrix.binary }}
+          if-no-files-found: error
